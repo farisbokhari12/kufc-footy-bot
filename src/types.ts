@@ -12,14 +12,19 @@ export interface WhatsAppInteractivePoll {
   to: string;
   type: "interactive";
   interactive: {
-    type: "button";
+    type: "list";
     header?: { type: "text"; text: string };
     body: { text: string };
     footer?: { text: string };
     action: {
-      buttons: Array<{
-        type: "reply";
-        reply: { id: string; title: string };
+      button: string;   // label for the "open list" button, max 20 chars
+      sections: Array<{
+        title: string;
+        rows: Array<{
+          id: string;
+          title: string;       // max 24 chars
+          description?: string; // max 72 chars
+        }>;
       }>;
     };
   };

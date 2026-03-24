@@ -91,10 +91,10 @@ export async function handleIncoming(req: Request, res: Response): Promise<void>
 async function processMessage(msg: IncomingMessage): Promise<void> {
   const from = msg.from;
 
-  // ── Interactive button reply (poll vote) ──────────────────────────────────
-  if (msg.type === "interactive" && msg.interactive?.type === "button_reply") {
-    const buttonId = msg.interactive.button_reply?.id ?? "";
-    const slot = VOTE_ID_TO_SLOT[buttonId];
+  // ── Interactive list reply (poll vote) ────────────────────────────────────
+  if (msg.type === "interactive" && msg.interactive?.type === "list_reply") {
+    const rowId = msg.interactive.list_reply?.id ?? "";
+    const slot = VOTE_ID_TO_SLOT[rowId];
     if (slot) {
       recordVote(from, slot);
       console.log(`[webhook] Vote recorded: ${from} → ${slot}`);

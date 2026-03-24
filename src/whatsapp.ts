@@ -46,81 +46,83 @@ export async function sendText(to: string, body: string): Promise<string> {
 }
 
 /**
- * Send an interactive button poll to the group.
- * WhatsApp's interactive "button" type supports up to 3 buttons, but for a
- * 4-option poll we split into two messages (Sat options, Sun options).
+ * Build a compact forecast description that fits within WhatsApp list-row's
+ * 72-character limit.
+ * e.g. "⛅ 62°F | partly cloudy | 72% hum | 8mph wind"
+ */
+function formatForecastRow(f: WeatherForecast): string {
+  const raw = `${f.icon} ${f.tempF}°F | ${f.description} | ${f.humidity}% hum | ${f.windMph}mph wind`;
+  return raw.length <= 72 ? raw : raw.slice(0, 71) + "…";
+}
+
+/**
+ * Send an interactive list poll to the group.
+ * The WhatsApp Cloud API list message supports up to 10 rows across sections,
+ * so all 4 slots fit in a single message — each row shows the weather forecast
+ * as its description.
  *
- * Returns the message IDs of both messages.
+ * Returns the single message ID in an array (signature kept compatible with
+ * callers that previously handled two message IDs).
  */
 export async function sendWeeklyPoll(
   to: string,
   forecasts: Record<GameSlot, WeatherForecast>
 ): Promise<string[]> {
-  const messageIds: string[] = [];
-
-  // Message 1: Saturday options
-  const satPayload: WhatsAppInteractivePoll = {
+  const payload: WhatsAppInteractivePoll = {
     messaging_product: "whatsapp",
     to,
     type: "interactive",
     interactive: {
-      type: "button",
-      header: { type: "text", text: "⚽ Weekend Football Poll — Saturday" },
+      type: "list",
+      header: { type: "text", text: "⚽ Weekend Football Poll" },
       body: {
-        text:
-          "Vote for your preferred Saturday kick-off time!\n\n" +
-          `🕗 *8AM* — ${formatForecastInline(forecasts.sat_8am)}\n\n` +
-          `🕒 *3PM* — ${formatForecastInline(forecasts.sat_3pm)}`,
+        text: "Pick your preferred kick-off slot for this weekend. Tap the button below to see all options with the weather forecast for each slot.",
       },
-      footer: { text: "Also check Sunday options in the next message 👇" },
+      footer: { text: "You can change your vote anytime before Friday 9AM" },
       action: {
-        buttons: [
-          { type: "reply", reply: { id: "vote_sat_8am", title: "Sat 8AM ⚽" } },
-          { type: "reply", reply: { id: "vote_sat_3pm", title: "Sat 3PM ⚽" } },
+        button: "View time slots",
+        sections: [
+          {
+            title: "Saturday",
+            rows: [
+              {
+                id: "vote_sat_8am",
+                title: "Saturday 8AM",
+                description: formatForecastRow(forecasts.sat_8am),
+              },
+              {
+                id: "vote_sat_3pm",
+                title: "Saturday 3PM",
+                description: formatForecastRow(forecasts.sat_3pm),
+              },
+            ],
+          },
+          {
+            title: "Sunday",
+            rows: [
+              {
+                id: "vote_sun_8am",
+                title: "Sunday 8AM",
+                description: formatForecastRow(forecasts.sun_8am),
+              },
+              {
+                id: "vote_sun_3pm",
+                title: "Sunday 3PM",
+                description: formatForecastRow(forecasts.sun_3pm),
+              },
+            ],
+          },
         ],
       },
     },
   };
 
-  const r1 = await axios.post<{ messages: Array<{ id: string }> }>(
+  const resp = await axios.post<{ messages: Array<{ id: string }> }>(
     apiUrl(),
-    satPayload,
+    payload,
     { headers: headers() }
   );
-  messageIds.push(r1.data.messages[0]?.id ?? "");
-
-  // Message 2: Sunday options
-  const sunPayload: WhatsAppInteractivePoll = {
-    messaging_product: "whatsapp",
-    to,
-    type: "interactive",
-    interactive: {
-      type: "button",
-      header: { type: "text", text: "⚽ Weekend Football Poll — Sunday" },
-      body: {
-        text:
-          "Vote for your preferred Sunday kick-off time!\n\n" +
-          `🕗 *8AM* — ${formatForecastInline(forecasts.sun_8am)}\n\n` +
-          `🕒 *3PM* — ${formatForecastInline(forecasts.sun_3pm)}`,
-      },
-      footer: { text: "Reply to cast your vote 👆" },
-      action: {
-        buttons: [
-          { type: "reply", reply: { id: "vote_sun_8am", title: "Sun 8AM ⚽" } },
-          { type: "reply", reply: { id: "vote_sun_3pm", title: "Sun 3PM ⚽" } },
-        ],
-      },
-    },
-  };
-
-  const r2 = await axios.post<{ messages: Array<{ id: string }> }>(
-    apiUrl(),
-    sunPayload,
-    { headers: headers() }
-  );
-  messageIds.push(r2.data.messages[0]?.id ?? "");
-
-  return messageIds;
+  return [resp.data.messages[0]?.id ?? ""];
 }
 
 /**
